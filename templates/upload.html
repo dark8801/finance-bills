@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+
+{% block title %}上传报单{% endblock %}
+
+{% block content %}
+<div class="upload-card">
+    <h2>上传财务报单</h2>
+
+    {% if error %}
+    <div class="error-msg">{{ error }}</div>
+    {% endif %}
+
+    <form id="upload-form" method="POST" enctype="multipart/form-data">
+        <div class="form-group">
+            <label>报单名称 *</label>
+            <input type="text" id="photo-name" name="photo_name"
+                   placeholder="请输入报单名称（如：某某报单、票据等）" autocomplete="off"
+                   required>
+            <div class="autocomplete-list" id="autocomplete"></div>
+        </div>
+
+        <div class="form-group">
+            <label>日期</label>
+            <input type="date" id="photo-date" name="photo_date" value="{{ today }}">
+        </div>
+
+        <div class="form-group">
+            <label>选择照片（支持多选）</label>
+            <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+                <div class="icon">📎</div>
+                <p>点击选择文件或拖拽到此处</p>
+                <p style="font-size:12px;color:var(--text2);margin-top:4px;">
+                    支持 JPG、PNG、GIF、WebP 格式
+                </p>
+            </div>
+            <input type="file" id="file-input" name="photos" multiple accept="image/*" style="display:none">
+            <div class="preview-area" id="preview-area"></div>
+        </div>
+
+        <button type="submit" class="btn btn-primary" id="submit-btn" style="width:100%;justify-content:center;" disabled>
+            上传报单
+        </button>
+    </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const nameInput = document.getElementById('photo-name');
+const autoList = document.getElementById('autocomplete');
+const fileInput = document.getElementById('file-input');
+const dropZone = document.getElementById('drop-zone');
+const previewArea = document.getElementById('preview-area');
+const submitBtn = document.getElementById('submit-btn');
+let selectedFiles = [];
+
+// 名称自动补全
+nameInput.addEventListener('input', function() {
+    const q = this.value.trim();
+    if (q.length === 0) {
+        autoList.classList.remove('show');
+        return;
+    }
+    fetch('/api/search?q=' + encodeURIComponent(q))
+        .then(r => r.json())
+        .then(names => {
+            if (names.length === 0) {
+                autoList.classList.remove('show');
+                return;
+            }
+            autoList.innerHTML = names.map(n =>
+                `<div class="autocomplete-item" onclick="selectName('${n.replace(/'/g, "\\'")}')">${n}</div>`
+            ).join('');
+            autoList.classList.add('show');
+        });
+});
+
+nameInput.addEventListener('blur', () => {
+    setTimeout(() => autoList.classList.remove('show'), 200);
+});
+
+function selectName(name) {
+    nameInput.value = name;
+    autoList.classList.remove('show');
+}
+
+// 文件选择
+fileInput.addEventListener('change', function() {
+    addFiles(this.files);
+});
+
+// 拖拽上传
+dropZone.addEventListener('dragover', e => {
+    e.preventDefault();
+    dropZone.classList.add('dragover');
+});
+dropZone.addEventListener('dragleave', e => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+});
+dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    addFiles(e.dataTransfer.files);
+});
+
+function addFiles(fileList) {
+    for (const file of fileList) {
+        if (file.type.startsWith('image/')) {
+            selectedFiles.push(file);
+        }
+    }
+    updatePreview();
+}
+
+function updatePreview() {
+    previewArea.innerHTML = '';
+    selectedFiles.forEach((file, idx) => {
+        const reader = new FileReader();
+        reader.onload = e => {
+            const div = document.createElement('div');
+            div.className = 'preview-item';
+            div.innerHTML = `
+                <img src="${e.target.result}" alt="">
+                <button class="remove-btn" onclick="removeFile(${idx})" type="button">✕</button>
+            `;
+            previewArea.appendChild(div);
+        };
+        reader.readAsDataURL(file);
+    });
+    submitBtn.disabled = selectedFiles.length === 0 || !nameInput.value.trim();
+}
+
+function removeFile(idx) {
+    selectedFiles.splice(idx, 1);
+    updatePreview();
+}
+
+nameInput.addEventListener('input', () => {
+    submitBtn.disabled = selectedFiles.length === 0 || !nameInput.value.trim();
+});
+
+// 提交
+document.getElementById('upload-form').addEventListener('submit', function(e) {
+    e.preventDefault();
+    if (selectedFiles.length === 0 || !nameInput.value.trim()) return;
+
+    const formData = new FormData();
+    formData.append('photo_name', nameInput.value.trim());
+    formData.append('photo_date', document.getElementById('photo-date').value);
+    selectedFiles.forEach(f => formData.append('photos', f));
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = '上传中...';
+
+    fetch('/upload', {
+        method: 'POST',
+        body: formData
+    }).then(r => {
+        if (r.ok) return r.text();
+        throw new Error('上传失败');
+    }).then(() => {
+        window.location.href = '/';
+    }).catch(err => {
+        alert('上传失败，请重试');
+        submitBtn.disabled = false;
+        submitBtn.textContent = '上传报单';
+    });
+});
+</script>
+{% endblock %}

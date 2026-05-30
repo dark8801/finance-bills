@@ -1,0 +1,14 @@
+services:
+  finance-bills:
+    build: .
+    container_name: finance-bills
+    restart: unless-stopped
+    ports:
+      - "5200:5000"
+    volumes:
+      # 报单文件存储目录 - 按年/月/日组织
+      - /volume1/jmcw:/photos
+      # 数据库存储目录
+      - /volume2/docker/finance-bills/data:/data
+    environment:
+      - TZ=Asia/Shanghai

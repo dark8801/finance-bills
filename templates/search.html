@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+
+{% block title %}搜索结果{% endblock %}
+
+{% block content %}
+<h2 style="font-size:18px;margin-bottom:14px;">
+    {% if q %}搜索 "{{ q }}"{% elif date_from or date_to or uploader %}筛选结果{% else %}搜索{% endif %}
+    <span style="font-weight:400;color:var(--text2);font-size:14px;margin-left:6px;">
+        共 {{ total }} 份
+    </span>
+</h2>
+
+<form action="/search" method="GET" style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;align-items:end;">
+    <div style="flex:1;min-width:150px;">
+        <label style="font-size:11px;color:var(--text2);">报单名称</label>
+        <input type="text" name="q" value="{{ q }}" placeholder="输入名称搜索"
+               style="width:100%;padding:7px 10px;border:2px solid var(--border);border-radius:8px;font-size:13px;outline:none;">
+    </div>
+    <div>
+        <label style="font-size:11px;color:var(--text2);">开始日期</label>
+        <input type="date" name="from" value="{{ date_from }}"
+               style="width:140px;padding:7px 10px;border:2px solid var(--border);border-radius:8px;font-size:13px;outline:none;">
+    </div>
+    <div>
+        <label style="font-size:11px;color:var(--text2);">结束日期</label>
+        <input type="date" name="to" value="{{ date_to }}"
+               style="width:140px;padding:7px 10px;border:2px solid var(--border);border-radius:8px;font-size:13px;outline:none;">
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm">搜索</button>
+    {% if q or date_from or date_to or uploader %}
+    <a href="/search" class="btn btn-outline btn-sm">清除</a>
+    {% endif %}
+</form>
+
+{% if results %}
+{% for date_str, photos in results.items() %}
+<div class="photo-card">
+    <div class="photo-card-header">
+        <div class="photo-card-name">
+            <a href="{{ url_for('view_date', year=date_str[:4]|int, month=date_str[5:7]|int, day=date_str[8:10]|int) }}" style="color:inherit;text-decoration:none;">
+                📅 {{ date_str }}
+            </a>
+        </div>
+        <div class="photo-card-meta">{{ photos|length }} 份报单</div>
+    </div>
+    {% for photo in photos %}
+    <div style="margin-bottom:8px;display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);">
+        <div style="width:60px;height:60px;border-radius:8px;overflow:hidden;flex-shrink:0;">
+            <img src="{{ url_for('serve_thumb', filepath=photo.file_path.rsplit('.', 1)[0] + '.jpg') }}"
+                 style="width:100%;height:100%;object-fit:cover;cursor:pointer;"
+                 onclick="openLightbox('{{ url_for('serve_photo', filepath=photo.file_path) }}', '{{ photo.photo_name }} · {{ photo.photo_time }}')"
+                 loading="lazy">
+        </div>
+        <div style="flex:1;min-width:0;">
+            <div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ photo.photo_name }}</div>
+            <div style="font-size:11px;color:var(--text2);">{{ photo.photo_time }} · {{ photo.uploader }} · {{ format_size(photo.file_size) }}</div>
+        </div>
+        <button class="btn btn-sm btn-outline" style="flex-shrink:0;"
+                onclick="askDelete('/delete/{{ photo.id }}', '{{ photo.photo_name }}')">删除</button>
+    </div>
+    {% endfor %}
+</div>
+{% endfor %}
+{% else %}
+<div class="empty-state">
+    <div class="icon">🔍</div>
+    <p>{% if q or date_from or date_to or uploader %}没有找到匹配的报单{% else %}输入名称或日期范围来搜索{% endif %}</p>
+</div>
+{% endif %}
+{% endblock %}

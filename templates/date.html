@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+
+{% block title %}{{ date.strftime('%Y-%m-%d') }}{% endblock %}
+
+{% block content %}
+<!-- 日期导航 -->
+<div class="date-nav">
+    <div class="date-buttons">
+        <a href="{{ url_for('view_date', year=prev_day.year, month=prev_day.month, day=prev_day.day) }}">‹</a>
+    </div>
+    <div class="date-display">
+        {{ date.strftime('%Y年%-m月%-d日') }}
+        <span class="weekday">
+            {% if date == today %}
+            今天
+            {% else %}
+            {{ ['周一','周二','周三','周四','周五','周六','周日'][date.weekday()] }}
+            {% endif %}
+        </span>
+    </div>
+    <div class="date-buttons">
+        {% if date != today %}
+        <a href="{{ url_for('view_date', year=today.year, month=today.month, day=today.day) }}" class="btn-today">今天</a>
+        {% else %}
+        <span class="btn-today is-today">今天</span>
+        {% endif %}
+        <a href="{{ url_for('view_date', year=next_day.year, month=next_day.month, day=next_day.day) }}">›</a>
+    </div>
+</div>
+
+<!-- 统计 -->
+<div class="stats-bar">
+    <div class="stat-chip">报单 <strong>{{ photo_count }}</strong> 份</div>
+    <div class="stat-chip">上传人: <strong>{{ username }}</strong></div>
+</div>
+
+<!-- 扫描提示 -->
+<div class="scan-banner" id="scan-banner" style="display:none;">
+    <div class="info">
+        检测到 <strong id="unscanned-count">0</strong> 份未扫描文件
+    </div>
+    <button class="btn btn-primary btn-sm" onclick="doScan()">扫描导入</button>
+</div>
+<div class="scan-result" id="scan-result"></div>
+
+{% if photos %}
+{% for photo in photos %}
+<div class="photo-card">
+    <div class="photo-card-header">
+        <div class="photo-card-name">{{ photo.photo_name }}</div>
+        <div style="display:flex;align-items:center;gap:6px;">
+            <span class="photo-card-uploader">{{ photo.uploader }}</span>
+            <span class="photo-card-meta">{{ photo.photo_time }} · {{ format_size(photo.file_size) }}</span>
+        </div>
+    </div>
+    <div class="photo-grid">
+        <div class="photo-item">
+            <img src="{{ url_for('serve_thumb', filepath=photo.file_path.rsplit('.', 1)[0] + '.jpg') }}"
+                 alt="{{ photo.photo_name }}"
+                 onclick="openLightbox('{{ url_for('serve_photo', filepath=photo.file_path) }}', '{{ photo.photo_name }} · {{ photo.photo_time }}')"
+                 loading="lazy">
+            <div class="photo-time">{{ photo.photo_time }}</div>
+            <button class="photo-delete"
+                    onclick="event.stopPropagation(); askDelete('/delete/{{ photo.id }}', '{{ photo.photo_name }}')"
+                    title="删除">✕</button>
+        </div>
+    </div>
+</div>
+{% endfor %}
+{% else %}
+<div class="empty-state">
+    <div class="icon">📋</div>
+    <p>当天没有报单</p>
+    <a href="{{ url_for('upload') }}" class="btn btn-primary">上传报单</a>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+function checkUnscanned(){
+    fetch('/api/stats').then(r=>r.json()).then(d=>{
+        if(d.unscanned>0){
+            document.getElementById('unscanned-count').textContent=d.unscanned;
+            document.getElementById('scan-banner').style.display='flex';
+        }else{
+            document.getElementById('scan-banner').style.display='none';
+        }
+    });
+}
+checkUnscanned();
+
+function doScan(){
+    const btn=event.target;
+    btn.disabled=true; btn.textContent='扫描中...';
+    fetch('/scan').then(r=>r.json()).then(d=>{
+        btn.disabled=false; btn.textContent='扫描导入';
+        const el=document.getElementById('scan-result');
+        el.classList.add('show');
+        el.textContent='扫描完成: 导入 '+d.imported+' 份，跳过 '+d.skipped+' 份'+(d.errors>0?'，失败 '+d.errors+' 份':'');
+        document.getElementById('scan-banner').style.display='none';
+        setTimeout(()=>location.reload(),1500);
+    });
+}
+</script>
+{% endblock %}
